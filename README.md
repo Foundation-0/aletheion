@@ -88,6 +88,29 @@ python3 -I -B bin/toroid-hud.py --self-test
 
 See [docs/ZENBOOK_PRO_DUO_PLAYBOOK.md](docs/ZENBOOK_PRO_DUO_PLAYBOOK.md) for AMD Ryzen / Intel iGPU PRIME offload configuration, ScreenPad Plus scaling, and the `32 GiB` swarm concurrency profile.
 
+## Native Desktop Apps & OS Workers
+
+Companion modules for the dual-screen OS demo video — source-only, stdlib Python + native Qt 6, zero Chromium:
+
+| Module | Path | What it does |
+|---|---|---|
+| `cockpit-stage` v2.0 | [`apps/cockpit-stage/`](apps/cockpit-stage/README.md) | Bare-metal OpenGL 4.6 glowing 4D→3D mathematical stage (V120/ADE polytopes, Steklov–Schur Galois descent, Kähler–Bregman curvature, live discovery hub) with zero-copy `mmap` + `AF_UNIX` doorbell IPC and hot-swappable QML. |
+| `aletheion-console` | [`apps/aletheion-console/`](apps/aletheion-console/README.md) | Qt Quick 6 + `libvterm` native terminal with dual-screen Touch Deck and live worker-radar JSON status. |
+| Brightness sync + DP-3 wake-guard | `bin/aletheion-brightness-sync`, `bin/aletheion_display.py`, `bin/aletheion_therm_display_guard.py` | Synced dual-screen brightness with a 1% hardware floor, plus DP-3 wake-on-resume backlight reconciliation ([docs](docs/ALETHEION_BRIGHTNESS_SYNC_DP3_WAKE_GUARD.md)). |
+| Worker radar | `bin/aletheion-worker-radar`, `bin/aletheion-worker-hud`, `omarchy-plugins/aletheia.worker-radar/` | Read-only `/proc` multi-harness AI worker telemetry: Omarchy top-bar widget, floating HUD (`SUPER+SHIFT+W`), JSON/bar/waybar modes ([docs](docs/ALETHEION_WORKER_RADAR.md)). |
+
+Keybind examples (Omarchy 4.5 / Hyprland 2.0 Lua): [`configs/omarchy-4.5-brightness-radar-keybinds.lua`](configs/omarchy-4.5-brightness-radar-keybinds.lua).
+
+New-module verification (pure stdlib, three isolated modes):
+
+```bash
+python3 -I -B tests/test_worker_radar.py
+python3 -I -B tests/test_dp3_wake_resume.py
+python3 -I -B tests/test_aletheion_display_thermal_guard_r5.py
+```
+
+The native apps build with `qmake6` + `make` via each app's `bin/build` and run their offscreen QtTest suites via `bin/test`.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
