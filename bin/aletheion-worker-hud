@@ -1,0 +1,43 @@
+#!/usr/bin/env -S python3 -I -B
+"""aletheion-worker-hud — toggle the floating Worker Radar HUD window.
+
+Left-click on the bar widget or SUPER+SHIFT+W runs this: if a foot window with
+app-id aletheion-worker-hud exists it is closed, otherwise a fresh floating
+HUD (aletheion-worker-radar --hud) is launched. Stdlib only.
+"""
+import json
+import os
+import subprocess
+import sys
+
+APP_ID = "aletheion-worker-hud"
+
+
+def hyprctl(*args):
+    return subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=3)
+
+
+def main():
+    try:
+        clients = json.loads(hyprctl("clients", "-j").stdout or "[]")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        clients = []
+    hits = [c for c in clients if isinstance(c, dict)
+            and APP_ID in (c.get("class", ""), c.get("initialClass", ""))]
+    if hits:
+        for client in hits:
+            address = client.get("address")
+            if address:
+                hyprctl("dispatch", "closewindow", f"address:{address}")
+        return 0
+    radar = os.path.join(os.path.expanduser("~"), ".local", "bin", "aletheion-worker-radar")
+    subprocess.Popen(
+        ["foot", "--app-id", APP_ID, "--title", "AI Worker Radar",
+         "-o", "font.size=10", "-e", radar, "--hud"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
