@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Aletheion Cockpit Stage
+Name[da]=Aletheion Cockpit-scene
+Comment=Bare-metal native Wayland/OpenGL 4.6 interactive visual stage (mmap + AF_UNIX)
+Comment[da]=Indbygget Wayland/OpenGL 4.6 interaktiv visuel scene (mmap + AF_UNIX)
+Exec=cockpit-stage
+Icon=cockpit-stage
+Terminal=false
+Categories=Science;Development;Graphics;
+StartupWMClass=cockpit-stage

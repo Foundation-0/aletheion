@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Synced dual-screen brightness controller for UX582HS (eDP-1 + DP-3 ScreenPad Plus).
+
+Drives both `intel_backlight` and `asus_screenpad` together with a strict 1%
+hardware floor (`min_raw >= 3` on asus_screenpad, `>= 5` on intel_backlight) so
+brightness-down never extinguishes DP-3 to 0.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+INTEL_DEV = "intel_backlight"
+PAD_DEV = "asus_screenpad"
+STEP_PCT = 5
+MIN_PCT = 1
+MAX_PCT = 100
+PAD_MIN_RAW = 3
+INTEL_MIN_RAW = 5
+STATE_PATH = Path.home() / ".local/state/aletheion/display_state.json"
+
+
+def _read_sysfs_int(path: Path) -> int | None:
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _read_pct(dev: str) -> int | None:
+    base = Path("/sys/class/backlight") / dev
+    cur = _read_sysfs_int(base / "actual_brightness")
+    if cur is None:
+        cur = _read_sysfs_int(base / "brightness")
+    mx = _read_sysfs_int(base / "max_brightness")
+    if cur is None or mx is None or mx <= 0:
+        return None
+    return max(0, min(100, round(cur * 100 / mx)))
+
+
+def _edp_enabled() -> bool:
+    try:
+        out = subprocess.check_output(
+            ["hyprctl", "monitors", "all", "-j"], text=True, timeout=2.0
+        )
+        mons = json.loads(out)
+        for m in mons:
+            if m.get("name") == "eDP-1":
+                return not bool(m.get("disabled", False))
+    except Exception:
+        pass
+    return True
+
+
+def _set_dev_pct(dev: str, pct: int, min_raw: int) -> int | None:
+    base = Path("/sys/class/backlight") / dev
+    mx = _read_sysfs_int(base / "max_brightness")
+    if mx is None or mx <= 0:
+        return None
+    raw = max(min_raw, min(mx, round(pct * mx / 100)))
+    subprocess.run(
+        ["brightnessctl", "-q", "-d", dev, "set", str(raw)],
+        check=False,
+        timeout=3.0,
+    )
+    return raw
+
+
+def _save_pad_raw(raw: int) -> None:
+    try:
+        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        data = {}
+        if STATE_PATH.exists():
+            data = json.loads(STATE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            data["saved_screenpad_brightness"] = int(raw)
+            tmp = STATE_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            os.replace(tmp, STATE_PATH)
+    except Exception:
+        pass
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 2:
+        print("usage: aletheion-brightness-sync <up|down|N%>", file=sys.stderr)
+        return 2
+    arg = argv[1].strip().lower()
+    edp_on = _edp_enabled()
+    cur_intel = _read_pct(INTEL_DEV)
+    cur_pad = _read_pct(PAD_DEV)
+    base_pct = cur_intel if (edp_on and cur_intel is not None) else cur_pad
+    if base_pct is None:
+        base_pct = cur_pad if cur_pad is not None else (cur_intel or 10)
+
+    if arg in ("up", "raise", "+"):
+        target = min(MAX_PCT, max(MIN_PCT, base_pct + STEP_PCT))
+    elif arg in ("down", "lower", "-"):
+        target = max(MIN_PCT, base_pct - STEP_PCT)
+    elif arg in ("min", "minimum"):
+        target = MIN_PCT
+    elif arg in ("max", "maximum"):
+        target = MAX_PCT
+    else:
+        s = arg.rstrip("%")
+        if s.startswith("+"):
+            target = min(MAX_PCT, max(MIN_PCT, base_pct + int(s[1:])))
+        elif s.startswith("-"):
+            target = max(MIN_PCT, base_pct - int(s[1:]))
+        else:
+            target = max(MIN_PCT, min(MAX_PCT, int(s)))
+
+    _set_dev_pct(INTEL_DEV, target, INTEL_MIN_RAW)
+    pad_raw = _set_dev_pct(PAD_DEV, target, PAD_MIN_RAW)
+    if pad_raw is not None:
+        _save_pad_raw(pad_raw)
+    print(f"synced_brightness_pct={target} pad_raw={pad_raw}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
