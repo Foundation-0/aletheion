@@ -291,6 +291,31 @@ class TestGpuLock(ProcFixture):
         self.assertEqual(radar.lock_holders(text, "00:1e:206850"), [4242])
         self.assertEqual(radar.lock_holders(text, "ff:ff:ffffff"), [])
 
+    def test_real_flock_is_found_in_real_proc_locks(self):
+        """The fixtures above can't tell whether the format matches the kernel's; this can."""
+        import fcntl
+        for relative in (".cache/aletheia-locks/heavy_model_loader.lock", "mlos.lock"):
+            path = os.path.join(self.home, relative)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh, \
+                    mock.patch.dict(os.environ, {"MLOS_GPU_LEASE_LOCK": os.path.join(self.home, "mlos.lock")}), \
+                    mock.patch.object(radar, "gpu_compute_apps", return_value=[]):
+                self.assertFalse(radar.scan_gpu_lock("/proc", self.home)["held"])
+                fcntl.flock(fh, fcntl.LOCK_EX)
+                out = radar.scan_gpu_lock("/proc", self.home)
+                self.assertEqual((out["held"], out["holders"], out["lock_path"]), (True, [os.getpid()], path))
+
+    def test_btrfs_device_mismatch_uses_open_files(self):
+        text = "1: FLOCK  ADVISORY  WRITE 42 00:1b:500 0 EOF\n2: FLOCK  ADVISORY  WRITE 43 00:1b:500 0 EOF\n"
+        self.assertEqual(radar.lock_holders(text, "00:2f:500"), [])
+        self.assertEqual(radar.lock_holders(text, "00:2f:500", lambda pid: pid == 43), [43])
+
+    def test_refresh_survives_python_without_spawn_setsid(self):
+        with mock.patch.object(radar.os, "posix_spawn", side_effect=NotImplementedError), \
+                mock.patch("subprocess.Popen") as popen:
+            radar.spawn_gpu_refresh()
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+
     def test_held_lock_triggers_gpu_query(self):
         lock_dir = os.path.join(self.home, ".cache", "aletheia-locks")
         os.makedirs(lock_dir)
