@@ -12,8 +12,9 @@ DRY_RUN=0
 SKIP_PACKAGES=0
 SKIP_SYSTEMD=0
 
+# The NVIDIA kernel module is handled below: Omarchy ships its own, and asking for
+# nvidia-open-dkms beside it is a conflict that makes pacman refuse the whole list.
 ARCH_PACKAGES=(
-  nvidia-open-dkms
   cuda
   cudnn
   asusctl
@@ -89,6 +90,9 @@ printf '[bootstrap-zenbook] repo_dir=%s ml_os_dir=%s dry_run=%d\n' "${REPO_DIR}"
 # 1. Arch Linux / Omarchy packages
 if [[ "${SKIP_PACKAGES}" -eq 0 ]]; then
   if command -v pacman >/dev/null 2>&1; then
+    if ! pacman -T NVIDIA-MODULE >/dev/null 2>&1; then
+      ARCH_PACKAGES=(nvidia-open-dkms "${ARCH_PACKAGES[@]}")
+    fi
     run_cmd sudo pacman -S --needed --noconfirm "${ARCH_PACKAGES[@]}"
   else
     printf '[bootstrap-zenbook] INFO: pacman not found; verify packages manually: %s\n' "${ARCH_PACKAGES[*]}"
@@ -125,7 +129,11 @@ fi
 # 4. Install Hyprland Zenbook Pro Duo dual-display config (non-destructive)
 HYPR_SRC="${REPO_DIR}/configs/hypr-zenbook-duo.conf"
 HYPR_DST="${HYPR_CONF_DIR}/aletheia-zenbook-duo.conf"
-if [[ -f "${HYPR_SRC}" ]]; then
+if [[ -f "${HYPR_CONF_DIR}/hyprland.lua" ]]; then
+  # Omarchy 4 configures Hyprland in Lua and never reads a .conf file.
+  printf '[bootstrap-zenbook] INFO: Lua Hyprland config found; for the dual-display layout copy %s over %s\n' \
+    "${REPO_DIR}/configs/omarchy-4.5-ux582hs-monitors.lua" "${HYPR_CONF_DIR}/monitors.lua"
+elif [[ -f "${HYPR_SRC}" ]]; then
   run_cmd mkdir -p "${HYPR_CONF_DIR}"
   run_cmd install -m 0644 "${HYPR_SRC}" "${HYPR_DST}"
   printf '[bootstrap-zenbook] INFO: add to %s/hyprland.conf -> source = %s\n' "${HYPR_CONF_DIR}" "${HYPR_DST}"
@@ -138,12 +146,20 @@ if [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
   if [[ -f "${SVC_SRC}" && -f "${TMR_SRC}" ]]; then
     run_cmd mkdir -p "${SYSTEMD_USER_DIR}"
     run_cmd install -m 0644 "${SVC_SRC}" "${SYSTEMD_USER_DIR}/aletheia-toroid-watchdog.service"
+    # The unit names the checkout it was written for; point it at this one.
+    run_cmd sed -i "s|%h/Projects/expedition/publish/aletheia-shell/|${REPO_DIR}/|" \
+      "${SYSTEMD_USER_DIR}/aletheia-toroid-watchdog.service"
     run_cmd install -m 0644 "${TMR_SRC}" "${SYSTEMD_USER_DIR}/aletheia-toroid-watchdog.timer"
     if command -v systemctl >/dev/null 2>&1; then
       run_cmd systemctl --user daemon-reload
       run_cmd systemctl --user enable --now aletheia-toroid-watchdog.timer
     fi
   fi
+fi
+
+# 6. Agent and research tools. Shown only: applying them is a separate, reversible step.
+if [[ -x "${REPO_DIR}/bin/aletheion" ]]; then
+  "${REPO_DIR}/bin/aletheion" upgrade plan || true
 fi
 
 printf '[bootstrap-zenbook] COMPLETE\n'

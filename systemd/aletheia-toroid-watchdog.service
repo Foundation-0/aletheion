@@ -13,4 +13,5 @@ StandardError=journal
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ReadOnlyPaths=%h/.gemini/antigravity-cli %h/Projects/expedition
+# A leading - lets the unit start on a machine without these yet.
+ReadOnlyPaths=-%h/.gemini/antigravity-cli -%h/Projects/expedition
