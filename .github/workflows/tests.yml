@@ -1,0 +1,49 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ["-I -B", "-I -O -B", "-I -B -W error"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install what the tests drive
+        run: sudo apt-get update -q && sudo apt-get install -yq bubblewrap rsync
+      - name: Allow unprivileged user namespaces, as Arch does
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --unshare-user --ro-bind / / true
+      - name: Run every suite
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          failed=0
+          for suite in tests/test_*.py; do
+            echo "::group::$suite"
+            # shellcheck disable=SC2086
+            python3 $MODE "$suite" || { failed=1; echo "::error::$suite failed"; }
+            echo "::endgroup::"
+          done
+          exit "$failed"
+
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: shellcheck -S warning bin/*.sh upgrade/*.sh

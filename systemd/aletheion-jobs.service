@@ -1,0 +1,17 @@
+[Unit]
+Description=Aletheion job queue worker
+Documentation=file:%h/.local/bin/aletheion
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python3 -I -B %h/.local/bin/aletheion job worker
+Slice=app-aletheion.slice
+Restart=on-failure
+RestartSec=5
+# The worker asks its jobs to stop first; one job running out of memory must not take the queue down.
+KillMode=mixed
+TimeoutStopSec=20
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Aletheion agents and queued jobs
+
+# Under app.slice, so a runaway agent or job is what gets squeezed and killed, never the
+# desktop. Percentages are of this machine's RAM.
+[Slice]
+MemoryHigh=65%
+MemoryMax=80%
+CPUWeight=50
+IOWeight=50
+TasksMax=8192
