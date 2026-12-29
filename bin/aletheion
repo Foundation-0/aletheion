@@ -1,0 +1,54 @@
+#!/usr/bin/env -S python3 -I -B
+"""aletheion: turn an Omarchy machine into a workbench for agents and research.
+
+  upgrade    upgrade this running system in place, and undo it
+  doctor     check the machine and say how to fix it
+  status     the machine's state right now, as JSON
+  sandbox    run an agent where it can write its workspace and little else
+  job        queue work, one GPU job at a time
+  lab        record, compare and verify experiments
+  infer      plan, serve and benchmark local models
+  mcp        the same things as tools for an agent
+
+Run `aletheion <command> --help` for each.
+"""
+import importlib
+import os
+import sys
+
+# The command is usually a link in ~/.local/bin, and -I leaves the script's folder off the path.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib"))
+
+COMMANDS = {"upgrade": ("upgrade", "main"), "doctor": ("doctor", "main"), "status": ("doctor", "main_status"),
+            "sandbox": ("sandbox", "main"), "job": ("jobs", "main"), "lab": ("lab", "main"),
+            "infer": ("infer", "main"), "mcp": ("mcp", "main")}
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0 if argv else 2
+    if argv[0] == "--version":
+        from aletheion_os import __version__
+        print(__version__)
+        return 0
+    if argv[0] not in COMMANDS:
+        print(f"aletheion: unknown command {argv[0]!r}; see: aletheion --help", file=sys.stderr)
+        return 2
+    from aletheion_os.core import AletheionError
+    module, function = COMMANDS[argv[0]]
+    try:
+        return getattr(importlib.import_module(f"aletheion_os.{module}"), function)(argv[1:])
+    except AletheionError as exc:
+        print(f"aletheion: {exc}", file=sys.stderr)
+        return exc.code
+    except BrokenPipeError:
+        # The reader, such as `head`, has gone; stop Python complaining while it exits.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 141
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

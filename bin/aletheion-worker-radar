@@ -405,20 +405,50 @@ def scan_swarm(home, now):
 
 
 def lock_devino(path):
+    """MAJOR:MINOR:INODE as /proc/locks prints it: device in hex, inode in decimal."""
     st = os.stat(path)
-    return f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino:x}"
+    return f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
 
 
-def lock_holders(locks_text, devino):
+def has_open(proc_root, pid, path):
+    try:
+        want = os.stat(path)
+        entries = os.listdir(f"{proc_root}/{pid}/fd")
+    except OSError:
+        return False
+    for fd in entries:
+        try:
+            st = os.stat(f"{proc_root}/{pid}/fd/{fd}")
+        except OSError:
+            continue
+        if (st.st_dev, st.st_ino) == (want.st_dev, want.st_ino):
+            return True
+    return False
+
+
+def lock_holders(locks_text, devino, is_open=lambda _pid: False):
+    """PIDs holding the lock. On Btrfs, Omarchy's filesystem, /proc/locks names another
+    device than stat() does, so a matching inode also counts if that PID has the file open."""
+    inode = devino.rpartition(":")[2]
     pids = []
     for line in locks_text.splitlines():
         fields = line.split()
-        if len(fields) >= 6 and fields[5] == devino:
-            try:
-                pids.append(int(fields[4]))
-            except ValueError:
-                continue
+        if len(fields) < 6 or fields[1] == "->" or fields[5].rpartition(":")[2] != inode:
+            continue
+        try:
+            pid = int(fields[4])
+        except ValueError:
+            continue
+        if fields[5] == devino or is_open(pid):
+            pids.append(pid)
     return pids
+
+
+def gpu_lock_paths(home):
+    """The swarm's model-loader lock, and the lease ml-os `gpu-lease` and `aletheion job` take."""
+    paths = [os.path.join(home, ".cache", "aletheia-locks", "heavy_model_loader.lock")]
+    override = os.environ.get("MLOS_GPU_LEASE_LOCK")
+    return paths + ([override] if override else ["/run/mlos/gpu.lease.lock", "/tmp/mlos-gpu.lease.lock"])
 
 
 def gpu_compute_apps():
@@ -443,17 +473,18 @@ def gpu_compute_apps():
 
 
 def scan_gpu_lock(proc_root, home):
-    lock_path = os.path.join(home, ".cache", "aletheia-locks", "heavy_model_loader.lock")
-    out = {"held": False, "lock_path": lock_path, "holders": [], "gpu_apps": []}
-    try:
-        devino = lock_devino(lock_path)
-    except OSError:
-        return out
-    holders = lock_holders(read_bounded(f"{proc_root}/locks", 262144).decode("utf-8", "replace"), devino)
-    out["holders"] = holders
-    out["held"] = bool(holders)
-    if holders:
-        out["gpu_apps"] = gpu_compute_apps()
+    paths = gpu_lock_paths(home)
+    out = {"held": False, "lock_path": paths[0], "holders": [], "gpu_apps": []}
+    locks_text = read_bounded(f"{proc_root}/locks", 262144).decode("utf-8", "replace")
+    for path in paths:
+        try:
+            devino = lock_devino(path)
+        except OSError:
+            continue
+        holders = lock_holders(locks_text, devino, lambda pid, path=path: has_open(proc_root, pid, path))
+        if holders:
+            out.update(held=True, lock_path=path, holders=holders, gpu_apps=gpu_compute_apps())
+            break
     return out
 
 
@@ -498,9 +529,13 @@ def spawn_gpu_refresh():
         actions = [(os.POSIX_SPAWN_DUP2, devnull, 0),
                    (os.POSIX_SPAWN_DUP2, devnull, 1),
                    (os.POSIX_SPAWN_DUP2, devnull, 2)]
-        os.posix_spawn(sys.executable,
-                       [sys.executable, "-I", "-S", "-B", script, "--refresh-gpu"],
-                       os.environ, file_actions=actions, setsid=True)
+        argv = [sys.executable, "-I", "-S", "-B", script, "--refresh-gpu"]
+        try:
+            os.posix_spawn(sys.executable, argv, os.environ, file_actions=actions, setsid=True)
+        except NotImplementedError:
+            # Portable Python builds, such as mise's and uv's, lack setsid in posix_spawn.
+            import subprocess
+            subprocess.Popen(argv, stdin=devnull, stdout=devnull, stderr=devnull, start_new_session=True)
     except (OSError, AttributeError, ValueError):
         pass
     finally:

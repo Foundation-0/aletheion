@@ -1,0 +1,70 @@
+{
+  "schema": "aletheion-upgrade/v1",
+  "profiles": {
+    "core": {
+      "summary": "the aletheion command, worker radar, agent skill and update check",
+      "default": true,
+      "packages": ["git", "jq", "rsync", "sqlite", "ripgrep", "fd"],
+      "links": {
+        "bin/aletheion": "~/.local/bin/aletheion",
+        "bin/aletheion-worker-radar": "~/.local/bin/aletheion-worker-radar",
+        "bin/aletheion-worker-hud": "~/.local/bin/aletheion-worker-hud"
+      },
+      "skills": ["skills/aletheion-research"],
+      "copies": {"upgrade/post-update.sh": "$CONFIG/omarchy/hooks/post-update.d/50-aletheion"}
+    },
+    "agents": {
+      "summary": "sandbox, shared job queue, agent memory slice and MCP tools",
+      "default": true,
+      "packages": ["bubblewrap", "tmux", "shellcheck", "ast-grep", "git-delta"],
+      "copies": {
+        "systemd/app-aletheion.slice": "$CONFIG/systemd/user/app-aletheion.slice",
+        "systemd/aletheion-jobs.service": "$CONFIG/systemd/user/aletheion-jobs.service"
+      },
+      "enable": ["aletheion-jobs.service"],
+      "mcp": true
+    },
+    "desktop": {
+      "summary": "worker radar in the bar and its keybinding",
+      "default": true,
+      "copies": {
+        "omarchy-plugins/aletheia.worker-radar/manifest.json": "$CONFIG/omarchy/plugins/aletheia.worker-radar/manifest.json",
+        "omarchy-plugins/aletheia.worker-radar/BarWidget.qml": "$CONFIG/omarchy/plugins/aletheia.worker-radar/BarWidget.qml",
+        "omarchy-plugins/aletheia.worker-radar/i18n/en.json": "$CONFIG/omarchy/plugins/aletheia.worker-radar/i18n/en.json",
+        "configs/hypr-aletheion.lua": "$CONFIG/hypr/aletheion.lua"
+      },
+      "lines": {"$CONFIG/hypr/hyprland.lua": "require(\"hypr.aletheion\")"}
+    },
+    "inference": {
+      "summary": "GPU containers for `omarchy models`, GPU monitor and model downloads",
+      "requires": "nvidia",
+      "packages": ["nvidia-container-toolkit", "podman", "crun", "nvtop", "python-huggingface-hub"]
+    },
+    "science": {
+      "summary": "Python, data, solver, profiling and typesetting tools",
+      "packages": ["uv", "just", "hyperfine", "duckdb", "openblas", "hdf5", "z3", "cadical", "gnuplot", "typst",
+                   "perf", "strace", "gdb"]
+    },
+    "cuda": {
+      "summary": "CUDA toolkit, cuDNN and Nsight Compute (about 8 GiB installed)",
+      "requires": "nvidia",
+      "packages": ["cuda", "cudnn", "nsight-compute"]
+    },
+    "zenbook": {
+      "summary": "ZenBook Pro Duo brightness, ScreenPad and thermal guard",
+      "requires": "zenbook-duo",
+      "packages": ["asusctl", "brightnessctl"],
+      "links": {
+        "bin/aletheion_display.py": "~/.local/bin/aletheion-display",
+        "bin/aletheion-brightness-sync": "~/.local/bin/aletheion-brightness-sync",
+        "bin/aletheion_therm_display_guard.py": "~/.local/bin/aletheion-therm-display-guard"
+      },
+      "copies": {
+        "systemd/aletheion-therm-display-guard.service": "$CONFIG/systemd/user/aletheion-therm-display-guard.service",
+        "configs/omarchy-4.5-brightness-radar-keybinds.lua": "$CONFIG/hypr/aletheion_zenbook.lua"
+      },
+      "lines": {"$CONFIG/hypr/hyprland.lua": "require(\"hypr.aletheion_zenbook\")"},
+      "enable": ["aletheion-therm-display-guard.service"]
+    }
+  }
+}

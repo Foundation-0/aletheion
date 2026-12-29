@@ -2,6 +2,26 @@
 
 Exoskeleton for zero-loss Antigravity research-swarm migration, Ring-0 GPU workstation provisioning, and continual-toroid ScreenPad Plus telemetry on the **ASUS Zenbook Pro Duo** (`RTX 3080`, `32 GiB RAM`, AMD Ryzen / Intel dual-display).
 
+## Agents, Research and Local Inference on a Running System
+
+Already running Omarchy? Upgrade it in place, with no boot drive, installer or reboot:
+
+```bash
+./bin/aletheion upgrade plan    # shows every change, makes none
+./bin/aletheion upgrade apply   # asks first, takes a snapshot, can be rolled back
+```
+
+| Command | What it does |
+|---|---|
+| `aletheion job` | Queues work from many agents and runs GPU jobs one at a time, under the same lease as `mlos gpu-lease` |
+| `aletheion sandbox` | Runs an agent without your SSH keys, logins or other repositories; `--worktree` gives it its own branch |
+| `aletheion lab` | Records each experiment's code, hardware, log and metrics, and tests whether two configurations differ |
+| `aletheion infer` | Says whether a GGUF fits in VRAM, serves it, and measures latency and throughput |
+| `aletheion mcp` | Offers the queue, ledger and local models to agents as tools |
+| `aletheion doctor` | Finds what is broken after an upgrade and says how to fix it |
+
+See [docs/AGENT_RESEARCH_OS.md](docs/AGENT_RESEARCH_OS.md) for the profiles, the examples and the limits.
+
 ## Three-Layer Architecture
 
 `aletheia-shell` composes three orthogonal layers with zero external Python runtime dependencies (Python 3 stdlib only, exact integer / `Fraction` arithmetic, zero bare `assert`s):
@@ -104,6 +124,7 @@ Keybind examples (Omarchy 4.5 / Hyprland 2.0 Lua): [`configs/omarchy-4.5-brightn
 New-module verification (pure stdlib, three isolated modes):
 
 ```bash
+python3 -I -B tests/test_aletheion_os.py
 python3 -I -B tests/test_worker_radar.py
 python3 -I -B tests/test_dp3_wake_resume.py
 python3 -I -B tests/test_aletheion_display_thermal_guard_r5.py
